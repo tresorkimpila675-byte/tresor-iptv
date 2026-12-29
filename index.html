@@ -1,0 +1,142 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#080f20">
+<title>TRESOR IPTV</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080f20;color:white;font-family:Arial,sans-serif}
+header{padding:18px;background:#101d35;display:flex;align-items:center;gap:12px}
+.logo{background:#147bff;padding:12px;border-radius:12px;font-size:23px}
+h2{margin:0;font-size:20px}
+small{color:#91a9ca}
+main{padding:16px;max-width:950px;margin:auto}
+.hero{background:linear-gradient(130deg,#123b77,#101d35);padding:22px;border-radius:16px;margin-bottom:18px}
+.hero h1{font-size:25px}
+button,.upload{background:#147bff;color:white;border:0;border-radius:9px;padding:12px 15px;font-weight:bold;cursor:pointer}
+.upload{display:inline-block;margin-top:12px}
+input[type=file]{display:none}
+input[type=search]{width:100%;padding:14px;border:1px solid #294263;border-radius:10px;background:#101d35;color:white;margin:14px 0}
+nav{display:flex;gap:8px;overflow-x:auto;margin:15px 0}
+nav button{white-space:nowrap;background:#172a46}
+nav button.active{background:#147bff}
+video{width:100%;background:black;border-radius:13px;max-height:390px}
+.player{background:#101d35;padding:12px;border-radius:15px;margin-bottom:18px}
+#now{margin:10px 0;color:#a9c6ed}
+.channels{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px}
+.channel{background:#12233d;padding:13px;border-radius:12px;min-width:0}
+.channel strong{display:block;overflow-wrap:anywhere;margin-bottom:8px}
+.channel small{display:block;margin-bottom:10px}
+.channel button{padding:8px 10px;margin:2px;font-size:12px}
+.star{background:#263d60}
+.empty{text-align:center;color:#91a9ca;padding:30px}
+footer{text-align:center;padding:25px;color:#7892b7;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">▶</div>
+<div><h2>TRESOR IPTV</h2><small>YOUR ENTERTAINMENT</small></div>
+</header>
+<main>
+<section class="hero">
+<h1>Bienvenue sur TRESOR IPTV</h1>
+<p>Vos chaînes, vos playlists, votre divertissement.</p>
+<label class="upload" for="playlist">＋ Importer une playlist M3U</label>
+<input id="playlist" type="file" accept=".m3u,.m3u8,.txt">
+</section>
+<section class="player">
+<video id="video" controls playsinline></video>
+<div id="now">Sélectionnez une chaîne pour commencer.</div>
+</section>
+<input id="search" type="search" placeholder="Rechercher une chaîne...">
+<nav>
+<button class="active" data-tab="all">Toutes</button>
+<button data-tab="fav">Favoris ♥</button>
+<button data-tab="history">Historique</button>
+</nav>
+<div id="count"><small>0 chaîne</small></div>
+<div class="channels" id="channels">
+<div class="empty">Importez votre playlist M3U pour commencer.</div>
+</div>
+</main>
+<footer>© 2026 TRESOR IPTV · Lecteur de vos flux autorisés</footer>
+<script>
+const $=id=>document.getElementById(id);
+let channels=[];
+let tab="all";
+let favorites=JSON.parse(localStorage.getItem("tresor_favs")||"[]");
+let history=JSON.parse(localStorage.getItem("tresor_history")||"[]");
+function parseM3U(text){
+const lines=text.replace(/\r/g,"").split("\n");
+const result=[];let info=null;
+for(const raw of lines){
+const line=raw.trim();
+if(line.startsWith("#EXTINF:")){
+const name=line.split(",").slice(1).join(",").trim()||"Chaîne sans nom";
+const group=(line.match(/group-title="([^"]*)"/i)||[])[1]||"Autres";
+info={name,group};
+}else if(line&&!line.startsWith("#")&&info){
+if(/^https?:\/\//i.test(line))result.push({...info,url:line,id:result.length});
+info=null;
+}}
+return result;
+}
+$("playlist").addEventListener("change",async e=>{
+const file=e.target.files[0];if(!file)return;
+try{
+channels=parseM3U(await file.text());render();
+$("now").textContent=channels.length+" chaînes importées.";
+if(!channels.length)alert("Aucune chaîne valide trouvée.");
+}catch(err){alert("Impossible de lire cette playlist.");}
+e.target.value="";
+});
+function save(){
+localStorage.setItem("tresor_favs",JSON.stringify(favorites));
+localStorage.setItem("tresor_history",JSON.stringify(history));
+}
+function play(ch){
+const video=$("video");
+if(window.currentHls){window.currentHls.destroy();window.currentHls=null;}
+video.pause();video.removeAttribute("src");video.load();
+if(ch.url.includes(".m3u8")&&Hls.isSupported()){
+const hls=new Hls();window.currentHls=hls;
+hls.loadSource(ch.url);hls.attachMedia(video);
+hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
+}else{video.src=ch.url;video.play().catch(()=>{});}
+$("now").textContent="Lecture : "+ch.name;
+history=[ch.url,...history.filter(x=>x!==ch.url)].slice(0,30);save();
+}
+function render(){
+const query=$("search").value.toLowerCase();
+let list=channels.filter(c=>c.name.toLowerCase().includes(query));
+if(tab==="fav")list=list.filter(c=>favorites.includes(c.url));
+if(tab==="history")list=list.filter(c=>history.includes(c.url)).sort((a,b)=>history.indexOf(a.url)-history.indexOf(b.url));
+$("count").innerHTML="<small>"+list.length+" chaîne(s)</small>";
+$("channels").innerHTML="";
+if(!list.length){$("channels").innerHTML='<div class="empty">Aucune chaîne à afficher.</div>';return;}
+list.forEach(ch=>{
+const card=document.createElement("div");card.className="channel";
+const title=document.createElement("strong");title.textContent=ch.name;
+const group=document.createElement("small");group.textContent=ch.group;
+const playBtn=document.createElement("button");playBtn.textContent="▶ Regarder";playBtn.onclick=()=>play(ch);
+const favBtn=document.createElement("button");favBtn.className="star";favBtn.textContent=favorites.includes(ch.url)?"♥":"♡";
+favBtn.onclick=()=>{favorites=favorites.includes(ch.url)?favorites.filter(x=>x!==ch.url):[...favorites,ch.url];save();render();};
+card.append(title,group,playBtn,favBtn);$("channels").append(card);
+});
+}
+$("search").addEventListener("input",render);
+document.querySelectorAll("nav button").forEach(btn=>{
+btn.onclick=()=>{
+tab=btn.dataset.tab;
+document.querySelectorAll("nav button").forEach(b=>b.classList.remove("active"));
+btn.classList.add("active");render();
+};
+});
+</script>
+</body>
+</html>
